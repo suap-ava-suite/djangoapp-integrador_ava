@@ -29,7 +29,8 @@ class BaseBroker:
                     "login": e.user.login,
                     "status": e.user.active,
                 }
-                for e in c.enrolments.select_related("user").all()
+                # O local_suap não lê "status"; inativos ficam de fora para não voltarem ao coorte.
+                for e in c.enrolments.select_related("user").filter(active=True, user__active=True)
             ],
         }
 

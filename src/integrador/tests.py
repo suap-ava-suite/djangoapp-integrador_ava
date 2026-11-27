@@ -2203,7 +2203,7 @@ class BaseBrokerTestCase(TestCase):
         role = Mock(name="Coordenador de curso", shortname="coordenadordecurso", active=True)
         enrolment = Mock(user=user)
         enrolments = Mock()
-        enrolments.select_related.return_value.all.return_value = [enrolment]
+        enrolments.select_related.return_value.filter.return_value = [enrolment]
         cohort = SimpleNamespace(
             name="Cohort Test",
             role=role,
@@ -2219,6 +2219,25 @@ class BaseBrokerTestCase(TestCase):
         self.assertEqual(payload["role"], "coordenadordecurso")
         self.assertEqual(payload["idnumber"], "COHORT-1")
         self.assertEqual(payload["colaboradores"][0]["email"], "user@test.com")
+
+    def test_base_broker_cast_cohort_ignora_inativos(self):
+        """Testa que cast_cohort envia só vínculos ativos de usuários ativos (issue #116)."""
+        role = Role.objects.create(name="ZL.CooCurso.15056", shortname="teachercoordenadorcurso", active=True)
+        cohort = Cohort.objects.create(name="Coorte 116", idnumber="COORTE-116", role=role)
+        ativo = MoodleUser.objects.create(fullname="Ativo", email="ativo@test.com", login="ativo", active=True)
+        usuario_inativo = MoodleUser.objects.create(
+            fullname="Usuário inativo", email="uinativo@test.com", login="uinativo", active=False
+        )
+        vinculo_inativo = MoodleUser.objects.create(
+            fullname="Vínculo inativo", email="vinativo@test.com", login="vinativo", active=True
+        )
+        Enrolment.objects.create(user=ativo, cohort=cohort, active=True)
+        Enrolment.objects.create(user=usuario_inativo, cohort=cohort, active=True)
+        Enrolment.objects.create(user=vinculo_inativo, cohort=cohort, active=False)
+
+        payload = self.broker.cast_cohort(cohort)
+
+        self.assertEqual([c["login"] for c in payload["colaboradores"]], ["ativo"])
 
     @patch("integrador.brokers.base.logger.warning")
     @patch("integrador.brokers.base.rule_engine.Rule")
