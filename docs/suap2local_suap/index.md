@@ -108,6 +108,10 @@ ao Moodle:
 }
 ```
 
+Em `colaboradores` entram só os vínculos ativos (`Enrolment.active`) de usuários ativos (`MoodleUser.active`).
+O `local_suap` apenas adiciona membros à coorte: inativar um vínculo no Integrador impede que ele seja
+(re)adicionado, mas não remove do Moodle quem já é membro.
+
 #### Resposta de sucesso (HTTP 200) 1
 
 O Integrador adiciona `ambiente` à resposta do plugin:

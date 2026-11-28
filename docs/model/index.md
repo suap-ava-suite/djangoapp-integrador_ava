@@ -176,10 +176,11 @@ a esta coorte.
 
 Registra o vínculo entre um `MoodleUser` e uma `Cohort` (matrícula na coorte).
 
-| Campo    | Tipo                     | Descrição                    |
-|----------|--------------------------|------------------------------|
-| `user`   | `ForeignKey(MoodleUser)` | Usuário vinculado (PROTECT)  |
-| `cohort` | `ForeignKey(Cohort)`     | Coorte de destino (PROTECT)  |
+| Campo    | Tipo                     | Descrição                           |
+|----------|--------------------------|-------------------------------------|
+| `user`   | `ForeignKey(MoodleUser)` | Usuário vinculado (PROTECT)         |
+| `cohort` | `ForeignKey(Cohort)`     | Coorte de destino (PROTECT)         |
+| `active` | `BooleanField`           | Se `False`, não é enviado ao Moodle |
 
 **Ordenação**: `["cohort", "user"]`
 
