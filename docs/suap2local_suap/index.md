@@ -301,3 +301,24 @@ Documentação completa do mock: [docs/tests/moodle_mock.md](../tests/moodle_moc
 | Mock HTTP                 | `src/integrador/moodle_mock.py`                                                         |
 | Testes                    | `src/integrador/tests.py` → `Suap2LocalSuapBrokerTestCase`, `LocalSuapHTTPMockTestCase` |
 | Exemplo de requisição     | `requests.http` (raiz do projeto)                                                       |
+
+## Reenvio em lote dos diários (`reenvia_diarios`)
+
+Atualiza o perfil de quem não faz novo login no Moodle (chamado SUAP 560949, issue #119). O comando reenvia ao
+local_suap o último diário recebido de cada turma de um campus, como o botão "sincronizar" do admin.
+
+```bash
+python manage.py reenvia_diarios --campus ZL --dry-run      # só lista, não envia nada
+python manage.py reenvia_diarios --campus ZL --simular      # o Moodle classifica os usuários sem gravar
+python manage.py reenvia_diarios --campus ZL --lote 20 --pausa 5 --site-url https://integrador.example
+```
+
+1. Seleção: por ambiente e diário, a última solicitação `SUDiario` com sucesso. Os próprios reenvios são ignorados.
+2. Filtros: `--campus` (obrigatório), `--ambiente <id>`, `--desde AAAA-MM-DD`, `--limite N`.
+3. Ritmo: `--lote N` diários por lote e `--pausa S` segundos entre lotes.
+4. Cada reenvio cria uma `Solicitacao` com `recebido.reenvio = {origem_id, sincronizado_em, simulacao}`.
+   `sincronizado_em` é a data do primeiro envio daquele JSON pelo SUAP. O local_suap só atualiza o perfil se essa
+   data for mais recente que o último login do usuário (suap-ava-suite/moodle-local_suap#63).
+5. Ao final, mostra o resumo de enviados e falhas. Cada falha fica registrada na solicitação, com `status_code`.
+
+Limitação: só alcança usuários presentes em diários já recebidos, com os dados do último envio do SUAP.
