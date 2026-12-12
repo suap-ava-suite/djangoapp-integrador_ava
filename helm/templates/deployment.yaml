@@ -43,6 +43,10 @@ spec:
             - name: GUNICORN_CMD_ARGS
               value: "--bind=0.0.0.0:8000"
 
+            # Versão exibida pelo sistema: a tag da imagem (definida pelo CI); tem precedência sobre o envFrom.
+            - name: PROJECT_VERSION
+              value: {{ .Values.image.tag | quote }}
+
             # --- POSTGRES ENV VARS ---
             # (A senha injetada via envFrom já completa o setup do Django)
             - name: POSTGRES_HOST

@@ -31,6 +31,10 @@ FROM ctezlifrn/avaintegrationbase:$BASEIMAGE AS production
 
 COPY --chown=root:app --from=development /app /app
 
+# Versão exibida pelo sistema, gravada a partir da tag no CI (qa.yml).
+ARG PROJECT_VERSION=dev
+ENV PROJECT_VERSION=$PROJECT_VERSION
+
 USER app
 EXPOSE 8000
 WORKDIR /app/src
