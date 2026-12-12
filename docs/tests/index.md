@@ -41,6 +41,7 @@ cd ~/projetos/IFRN/sas/workspace
 | `BaseBrokerTestCase`             | `BaseBroker`: credentials, `get_cohort`, métodos abstratos                        |
 | `Suap2LocalSuapBrokerTestCase`   | Broker `suap2local_suap`: `sync_up_enrolments`, `sync_down_grades`, 422           |
 | `ManagementCommandTestCase`      | `atualiza_solicitacoes` (migração de registros antigos)                           |
+| `ReenviaDiariosTestCase`         | `reenvia_diarios`: seleção, dry-run, simulação, lote/pausa e falhas (#119)        |
 | `IntegrationTestCase`            | Fluxo completo de `sync_up_enrolments` com todos os decorators                    |
 | `EdgeCasesTestCase`              | Múltiplos ambientes, JSON incompleto, expressões complexas                        |
 
