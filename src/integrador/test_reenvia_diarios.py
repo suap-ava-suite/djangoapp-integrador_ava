@@ -12,7 +12,7 @@ from django.utils import timezone
 from integrador.models import Ambiente, Solicitacao
 from integrador.utils import SyncError
 
-BROKER = "integrador.management.commands.reenvia_diarios.Suap2LocalSuapBroker.sync_up_enrolments"
+BROKER = "integrador.reenvio.Suap2LocalSuapBroker.sync_up_enrolments"
 SLEEP = "integrador.management.commands.reenvia_diarios.time.sleep"
 
 

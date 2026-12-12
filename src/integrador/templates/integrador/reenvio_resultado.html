@@ -1,0 +1,42 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+  <div id="content-main">
+    {% if simulacao %}
+      <p>{% translate "Simulação: o Moodle só classificou os usuários, nada foi gravado." %}</p>
+    {% endif %}
+    <p>
+      {% translate "Perfil atualizado" %}: <strong>novo</strong>, <strong>nunca_logou</strong>, <strong>sincronizacao_mais_recente</strong>.
+      {% translate "Perfil mantido" %}: <strong>login_mais_recente</strong>.
+    </p>
+    {% for r in resultados %}
+      <fieldset class="module aligned">
+        <h2>
+          {{ r.solicitacao.diario_codigo }} — {{ r.solicitacao.ambiente }}
+          ({% if r.sucesso %}{% translate "sucesso" %}{% else %}{% translate "falha" %} {{ r.solicitacao.status_code }}{% endif %})
+        </h2>
+        <p>
+          <a href="{% url 'admin:integrador_solicitacao_change' r.solicitacao.id %}">{% translate "Solicitação" %} {{ r.solicitacao.id }}</a>
+          · {% translate "sincronizado em" %} {{ r.solicitacao.recebido.reenvio.sincronizado_em }}
+        </p>
+        {% if r.erro %}<p class="errornote">{{ r.erro }}</p>{% endif %}
+        {% if r.moodle_ignorou %}
+          <p class="errornote">{% translate "O Moodle não devolveu a decisão por usuário: o local_suap dele é anterior à 4.5.121 e fez uma sincronização comum." %}</p>
+        {% endif %}
+        {% if r.contagem %}
+          <p>{% for decisao, total in r.contagem %}<strong>{{ decisao }}</strong>: {{ total }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+          <table>
+            <thead><tr><th>{% translate "Usuário" %}</th><th>{% translate "Decisão" %}</th></tr></thead>
+            <tbody>
+              {% for usuario, decisao in r.usuarios %}
+                <tr><td>{{ usuario }}</td><td>{{ decisao }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% endif %}
+      </fieldset>
+    {% endfor %}
+    <p><a href="{% url 'admin:integrador_solicitacao_changelist' %}?reenvio={% if simulacao %}simulacao{% else %}real{% endif %}">{% translate "Ver as solicitações de reenvio" %}</a></p>
+  </div>
+{% endblock %}

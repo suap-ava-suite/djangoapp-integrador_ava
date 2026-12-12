@@ -3,7 +3,8 @@ from functools import update_wrapper
 
 import requests
 from django.conf import settings
-from django.contrib.admin import display, register
+from django.contrib import messages
+from django.contrib.admin import SimpleListFilter, action, display, register
 from django.db import transaction
 from django.db.models import JSONField
 from django.forms import ModelForm
@@ -19,6 +20,7 @@ from import_export.resources import ModelResource
 from base.admin import BaseModelAdmin
 from integrador.brokers.suap2local_suap import Suap2LocalSuapBroker
 from integrador.models import Ambiente, Solicitacao
+from integrador.reenvio import LIMITE_ADMIN, original_de, reenvia_diario, sincronizado_em
 
 logger = logging.getLogger(__name__)
 
@@ -183,6 +185,44 @@ class AmbienteAdmin(BaseModelAdmin):
         )
 
 
+class ReenvioFilter(SimpleListFilter):
+    """Separa as sincronizações comuns dos reenvios em lote e das simulações (issue #121)."""
+
+    title = _("reenvio")
+    parameter_name = "reenvio"
+
+    def lookups(self, request, model_admin):
+        return [("nao", _("Não é reenvio")), ("real", _("Reenvio")), ("simulacao", _("Simulação de reenvio"))]
+
+    def queryset(self, request, queryset):
+        if self.value() == "nao":
+            return queryset.exclude(recebido__has_key="reenvio")
+        if self.value() == "real":
+            return queryset.filter(recebido__reenvio__simulacao=False)
+        if self.value() == "simulacao":
+            return queryset.filter(recebido__reenvio__simulacao=True)
+        return queryset
+
+
+def resumo_reenvio(solicitacao: Solicitacao) -> dict:
+    """Decisão do Moodle por usuário (``respondido.reenvio``), agrupada para a página de resultado."""
+    respondido = solicitacao.respondido if isinstance(solicitacao.respondido, dict) else {}
+    decisoes = respondido.get("reenvio") or {}
+    if not isinstance(decisoes, dict):
+        decisoes = {}
+    contagem: dict[str, int] = {}
+    for decisao in decisoes.values():
+        contagem[decisao] = contagem.get(decisao, 0) + 1
+    return {
+        "solicitacao": solicitacao,
+        "sucesso": solicitacao.status == Solicitacao.Status.SUCESSO,
+        "erro": respondido.get("error", ""),
+        "contagem": sorted(contagem.items()),
+        "usuarios": sorted(decisoes.items()),
+        "moodle_ignorou": solicitacao.status == Solicitacao.Status.SUCESSO and "reenvio" not in respondido,
+    }
+
+
 @register(Solicitacao)
 class SolicitacaoAdmin(BaseModelAdmin):
     list_display = (
@@ -192,7 +232,9 @@ class SolicitacaoAdmin(BaseModelAdmin):
         "professores",
         "acoes",
     )
+    actions = ["simular_reenvio", "reenviar_diario"]
     list_filter = (
+        ReenvioFilter,
         "operacao",
         "tipo",
         "ambiente",
@@ -204,6 +246,53 @@ class SolicitacaoAdmin(BaseModelAdmin):
     search_fields = ["diario_codigo", "diario_id"]
     date_hierarchy = "timestamp"
     ordering = ("-timestamp",)
+
+    def has_reenviar_permission(self, request):
+        return request.user.has_perm("integrador.pode_reenviar_diario")
+
+    @action(description=_("Simular reenvio (não grava no Moodle)"), permissions=["reenviar"])
+    def simular_reenvio(self, request, queryset):
+        return self._reenvia(request, queryset, simulacao=True)
+
+    @action(description=_("Reenviar diário ao Moodle"), permissions=["reenviar"])
+    def reenviar_diario(self, request, queryset):
+        return self._reenvia(request, queryset, simulacao=False)
+
+    def _reenvia(self, request, queryset, simulacao: bool):
+        """Reenvia os diários marcados e mostra a decisão do Moodle por usuário."""
+        originais = {}
+        for solicitacao in queryset.select_related("ambiente"):
+            if solicitacao.operacao != Solicitacao.Operacao.SYNC_UP_DIARIO or not solicitacao.recebido:
+                continue
+            original = original_de(solicitacao)
+            if original.ambiente and original.ambiente.can_send_to_local_suap:
+                originais[original.id] = original
+        if not originais:
+            self.message_user(request, _("Nenhum diário marcado pode ser reenviado."), messages.WARNING)
+            return None
+        if len(originais) > LIMITE_ADMIN:
+            self.message_user(
+                request,
+                _("Marque no máximo %(limite)d diários por vez.") % {"limite": LIMITE_ADMIN},
+                messages.ERROR,
+            )
+            return None
+        site_url = request.build_absolute_uri("/")
+        resultados = [
+            resumo_reenvio(reenvia_diario(original, sincronizado_em(original), simulacao, site_url))
+            for original in originais.values()
+        ]
+        return render(
+            request,
+            "integrador/reenvio_resultado.html",
+            context={
+                **self.admin_site.each_context(request),
+                "title": _("Simulação de reenvio") if simulacao else _("Reenvio de diários"),
+                "simulacao": simulacao,
+                "resultados": resultados,
+                "opts": self.model._meta,
+            },
+        )
 
     def get_queryset(self, request):
         """Otimiza queryset para evitar N+1 queries ao acessar ForeignKey 'ambiente'."""
