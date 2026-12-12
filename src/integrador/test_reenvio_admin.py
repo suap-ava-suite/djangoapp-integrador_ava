@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from integrador.admin import resumo_reenvio
@@ -17,6 +17,7 @@ BROKER = "integrador.reenvio.Suap2LocalSuapBroker.sync_up_enrolments"
 CHANGELIST = "admin:integrador_solicitacao_changelist"
 
 
+@override_settings(SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies")
 class ReenvioAdminTestCase(TestCase):
     def setUp(self):
         self.ambiente = Ambiente.objects.create(
