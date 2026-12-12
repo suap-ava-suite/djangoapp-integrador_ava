@@ -322,3 +322,18 @@ python manage.py reenvia_diarios --campus ZL --lote 20 --pausa 5 --site-url http
 5. Ao final, mostra o resumo de enviados e falhas. Cada falha fica registrada na solicitação, com `status_code`.
 
 Limitação: só alcança usuários presentes em diários já recebidos, com os dados do último envio do SUAP.
+
+### Pelo admin (suporte)
+
+O mesmo reenvio pode ser feito pela lista de Solicitações do admin (issue #121), para o suporte atestar o resultado:
+
+1. Dê ao usuário a permissão **Pode simular e reenviar diários ao Moodle** (`integrador.pode_reenviar_diario`).
+2. Filtre as solicitações (campus, ambiente, data) e marque até 20 diários.
+3. Escolha a ação **Simular reenvio (não grava no Moodle)** ou **Reenviar diário ao Moodle**.
+4. A página de resultado mostra, por diário, o status e a decisão do Moodle por usuário: `novo`, `nunca_logou` e
+   `sincronizacao_mais_recente` atualizam o perfil; `login_mais_recente` mantém o perfil.
+5. Marcar um reenvio anterior reenvia o diário original dele.
+6. O filtro **reenvio** separa as sincronizações comuns, os reenvios e as simulações.
+
+Se o Moodle ainda tiver o local_suap anterior à 4.5.121, a página avisa que não veio decisão por usuário: nesse caso
+o Moodle fez uma sincronização comum, inclusive na simulação.

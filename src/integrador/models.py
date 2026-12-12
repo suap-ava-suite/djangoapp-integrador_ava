@@ -161,6 +161,7 @@ class Solicitacao(Model):
         verbose_name_plural = _("solicitações")
 
         ordering = ["-timestamp"]
+        permissions = [("pode_reenviar_diario", _("Pode simular e reenviar diários ao Moodle"))]
 
     def __str__(self):
         return f"{self.id}={self.status}, {self.tipo}[{self.ambiente}]: {self.campus_sigla}-{self.diario_id}"
