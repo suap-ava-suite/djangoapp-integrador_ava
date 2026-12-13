@@ -10,7 +10,7 @@ data:
   DJANGO_ALLOWED_HOSTS: "localhost,integrador.ead.ifrn.edu.br,integracao.ead.ifrn.edu.br"
   DJANGO_CSRF_TRUSTED_ORIGINS: "https://integrador.ead.ifrn.edu.br,https://integracao.ead.ifrn.edu.br"
   DJANGO_USE_X_FORWARDED_HOST: "True"
-  SENTRY_ENVIRONMENT: "production"
+  SENTRY_ENVIRONMENT: "test"
   SENTRY_SAMPLE_RATE: "100"
   SENTRY_TRACES_SAMPLE_RATE: "100"
   DJANGO_LOGOUT_REDIRECT_URL: "https://suap.ifrn.edu.br/accounts/logout/"

@@ -45,7 +45,7 @@ spec:
 
             # Versão exibida pelo sistema: a tag da imagem (definida pelo CI); tem precedência sobre o envFrom.
             - name: PROJECT_VERSION
-              value: {{ .Values.image.tag | quote }}
+              value: {{ .Values.image.tag | trimPrefix "v" | quote }}
 
             # --- POSTGRES ENV VARS ---
             # (A senha injetada via envFrom já completa o setup do Django)
