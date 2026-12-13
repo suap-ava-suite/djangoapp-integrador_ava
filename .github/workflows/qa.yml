@@ -103,7 +103,9 @@ jobs:
           uv pip install --system --upgrade -e ".[dev]"
 
       - name: Install project dependencies
-        run: pip install -e .
+        run: |
+          pip install -e .
+          uv pip install --system -r requirements-tema.txt
 
 
       - name: Test with coverage

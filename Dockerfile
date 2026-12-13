@@ -7,8 +7,9 @@ ARG BASEIMAGE=v6.0.8.50
 FROM ctezlifrn/avaintegrationbase:$BASEIMAGE AS base
 
 # Tema dsgovbr 8.x (ações em lote por POST) por cima do 5.2.4 da imagem base, até o metapackage atualizar.
+COPY requirements-tema.txt /tmp/requirements-tema.txt
 RUN uv pip uninstall --system dsgovbr \
-    && uv pip install --system "django-dsgovbr[import-export]==8.3.1" django-compressor django-libsass
+    && uv pip install --system -r /tmp/requirements-tema.txt
 
 
 #########################
