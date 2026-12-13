@@ -12,3 +12,12 @@ STATIC_URL = env("DJANGO_STATIC_URL", "/static/")
 STATIC_ROOT = env("DJANGO_STATIC_ROOT", "/app/static")
 MEDIA_URL = env("DJANGO_MEDIA_URL", "/media/")
 MEDIA_ROOT = env("DJANGO_MEDIA_ROOT", "/app/media")
+
+# django-compressor (SCSS do tema dsgovbr). O CSS é gerado no build (manage.py compila_tema).
+STATICFILES_FINDERS = [
+    "django.contrib.staticfiles.finders.FileSystemFinder",
+    "django.contrib.staticfiles.finders.AppDirectoriesFinder",
+    "compressor.finders.CompressorFinder",
+]
+COMPRESS_PRECOMPILERS = (("text/x-scss", "django_libsass.SassCompiler"),)
+COMPRESS_ROOT = env("DJANGO_COMPRESS_ROOT", STATIC_ROOT)

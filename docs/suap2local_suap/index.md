@@ -335,5 +335,14 @@ O mesmo reenvio pode ser feito pela lista de Solicitações do admin (issue #121
 5. Marcar um reenvio anterior reenvia o diário original dele.
 6. O filtro **reenvio** separa as sincronizações comuns, os reenvios e as simulações.
 
+Para um campus inteiro, use o botão **Reenvio por campus** no topo da lista (issue #129), equivalente a
+`reenvia_diarios --campus <SIGLA>`:
+
+1. Escolha o campus e, se quiser, o ambiente e a data inicial; **Listar (dry-run)** mostra o último diário de cada
+   turma, como o `--dry-run`, sem enviar nada.
+2. **Simular todos** e **Reenviar todos** rodam em segundo plano (thread do processo web), em lotes de 20 com 5 s de
+   pausa, e voltam para a lista filtrada por simulação ou reenvio. Se o processo reiniciar no meio, os diários que
+   faltam não são enviados: repita.
+
 Se o Moodle ainda tiver o local_suap anterior à 4.5.121, a página avisa que não veio decisão por usuário: nesse caso
 o Moodle fez uma sincronização comum, inclusive na simulação.
