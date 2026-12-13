@@ -29,4 +29,5 @@ MY_APPS = [
     x for x in env_as_list("MY_APPS", ["cohort", "integrador", "dashboard", "base", "health"]) if x != "security"
 ]
 HACK_APPS = env_as_list("HACK_APPS", ["hacks"])
-INSTALLED_APPS = [app for app in (MY_APPS + THIRD_APPS + DJANGO_APPS + HACK_APPS + ["dsgovbr"]) if app != "security"]
+# "dsgovbr" antes de django.contrib.admin: os templates do tema têm de vencer os do admin padrão.
+INSTALLED_APPS = [app for app in (MY_APPS + ["dsgovbr"] + THIRD_APPS + DJANGO_APPS + HACK_APPS) if app != "security"]
