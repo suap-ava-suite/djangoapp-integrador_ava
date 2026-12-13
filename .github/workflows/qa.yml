@@ -194,6 +194,9 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: ${{ env.MAIN_IMAGE }}:${{ github.ref_name }}
+          # Versão exibida pelo sistema (PROJECT_VERSION) vem da tag.
+          build-args: |
+            PROJECT_VERSION=${{ github.ref_name }}
 
   deploy-to-test:
     runs-on: [self-hosted, runner-dead]
@@ -221,13 +224,18 @@ jobs:
 
       - name: Executar Upgrade no Helm
         run: |
-          # Correção essencial aplicada aqui: garante o pull correto separando as propriedades
+          # --wait faz o job falhar se o pod novo não subir (ex.: imagem inválida), em vez de manter o antigo em silêncio.
           ssh root@${{ secrets.K8S_HOST }} "
             helm upgrade --install integrador /tmp/integrador-chart \
               --namespace ava \
-              --set image.repository=${{ vars.DOCKERHUB_HOST }}/${{ env.MAIN_IMAGE }} \
-              --set image.tag=${{ github.ref_name }}
+              --set image.repository=docker.io/${{ env.MAIN_IMAGE }} \
+              --set image.tag=${{ github.ref_name }} \
+              --wait --timeout 5m
           "
+
+      - name: Aplicar migrações
+        run: |
+          ssh root@${{ secrets.K8S_HOST }} "kubectl -n ava exec deploy/integrador -- python manage.py migrate --noinput"
 
   deploy-to-prod:
     # Label exclusivo do runner com acesso SSH ao servidor de produção (o label runner-dead é compartilhado)
