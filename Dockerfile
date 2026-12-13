@@ -8,8 +8,13 @@ FROM ctezlifrn/avaintegrationbase:$BASEIMAGE AS base
 
 # Tema dsgovbr 8.x (ações em lote por POST) por cima do 5.2.4 da imagem base, até o metapackage atualizar.
 COPY requirements-tema.txt /tmp/requirements-tema.txt
-RUN uv pip uninstall --system dsgovbr \
-    && uv pip install --system -r /tmp/requirements-tema.txt
+# libsass não tem wheel para arm64: compila com gcc/g++, removidos em seguida.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc g++ \
+    && uv pip uninstall --system dsgovbr \
+    && uv pip install --system -r /tmp/requirements-tema.txt \
+    && apt-get purge -y --auto-remove gcc g++ \
+    && rm -rf /var/lib/apt/lists/*
 
 
 #########################
