@@ -4,17 +4,26 @@ O local_suap compara ``reenvio.sincronizado_em`` (quando o SUAP enviou o diário
 e só altera o perfil se a sincronização for mais recente (suap-ava-suite/moodle-local_suap#63).
 """
 
+import logging
+import threading
+import time
 from datetime import date, datetime
 from datetime import time as dtime
 
+from django.db import close_old_connections
 from django.db.models import Max, Min, Q
 from django.utils import timezone
 
 from integrador.brokers.suap2local_suap import Suap2LocalSuapBroker
 from integrador.models import Solicitacao
 
+logger = logging.getLogger(__name__)
+
 # Máximo de diários por ação no admin: cada reenvio é uma chamada síncrona ao Moodle.
 LIMITE_ADMIN = 20
+# Reenvio de um campus inteiro em segundo plano: lotes como no comando reenvia_diarios.
+LOTE = 20
+PAUSA_ENTRE_LOTES = 5.0
 
 
 def ultimos_diarios(campus: str, ambiente: int | None, desde: date | None):
@@ -84,3 +93,32 @@ def reenvia_diario(original: Solicitacao, quando: datetime, simulacao: bool, sit
         solicitacao.status_code = str(getattr(erro, "code", "500"))
     solicitacao.save()
     return solicitacao
+
+
+def reenvia_lote(ids: list[int], simulacao: bool, site_url: str, pausa: float = PAUSA_ENTRE_LOTES) -> None:
+    """Reenvia as solicitações originais ``ids`` em lotes de ``LOTE``, com pausa entre os lotes."""
+    try:
+        originais = Solicitacao.objects.filter(id__in=ids).select_related("ambiente").order_by("id")
+        for posicao, original in enumerate(originais):
+            if posicao and posicao % LOTE == 0:
+                time.sleep(pausa)
+            reenvia_diario(original, sincronizado_em(original), simulacao, site_url)
+    except Exception:
+        logger.exception("Falha no reenvio em segundo plano de %d diário(s)", len(ids))
+    finally:
+        close_old_connections()
+
+
+def reenvia_lote_em_segundo_plano(ids: list[int], simulacao: bool, site_url: str) -> threading.Thread:
+    """Dispara ``reenvia_lote`` numa thread: a página responde logo e o resultado aparece nas solicitações.
+
+    Se o processo reiniciar no meio, os diários que faltam não são enviados; basta repetir (cada envio é idempotente).
+    """
+    thread = threading.Thread(
+        target=reenvia_lote,
+        args=(ids, simulacao, site_url),
+        daemon=True,
+        name="reenvio-lote",
+    )
+    thread.start()
+    return thread

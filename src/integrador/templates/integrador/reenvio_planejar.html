@@ -1,0 +1,63 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+  <div id="content-main">
+    <p>{% translate "Lista o último diário recebido de cada turma do campus, como o comando reenvia_diarios --dry-run. Nada é enviado até você escolher simular ou reenviar." %}</p>
+
+    <form method="get" class="row g-3 align-items-end mb-4">
+      <div class="col-auto">
+        <label class="form-label" for="campus">{% translate "Campus" %}</label>
+        <select class="form-select" id="campus" name="campus" required>
+          <option value="">---</option>
+          {% for sigla in campi %}<option value="{{ sigla }}"{% if sigla == campus %} selected{% endif %}>{{ sigla }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label" for="ambiente">{% translate "Ambiente" %}</label>
+        <select class="form-select" id="ambiente" name="ambiente">
+          <option value="">{% translate "Todos" %}</option>
+          {% for a in ambientes %}<option value="{{ a.id }}"{% if a.id|stringformat:"s" == ambiente %} selected{% endif %}>{{ a.nome }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label" for="desde">{% translate "Recebidos desde" %}</label>
+        <input class="form-control" type="date" id="desde" name="desde" value="{{ desde }}">
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary">{% translate "Listar (dry-run)" %}</button>
+      </div>
+    </form>
+
+    {% if erro %}<p class="errornote">{{ erro }}</p>{% endif %}
+
+    {% if pesquisou and not erro %}
+      <h2>{% blocktranslate count total=diarios|length %}{{ total }} diário seria reenviado{% plural %}{{ total }} diários seriam reenviados{% endblocktranslate %}</h2>
+      {% if diarios %}
+        <form method="post" class="mb-4">
+          {% csrf_token %}
+          <input type="hidden" name="campus" value="{{ campus }}">
+          <input type="hidden" name="ambiente" value="{{ ambiente }}">
+          <input type="hidden" name="desde" value="{{ desde }}">
+          <button type="submit" name="modo" value="simular" class="btn btn-primary">{% translate "Simular todos (não grava no Moodle)" %}</button>
+          <button type="submit" name="modo" value="reenviar" class="btn btn-outline-danger"
+                  onclick="return confirm('{% translate "Reenviar todos ao Moodle? O perfil dos usuários será atualizado." %}')">{% translate "Reenviar todos" %}</button>
+          <p class="mt-2 small">{% translate "Roda em segundo plano, em lotes de 20 com pausa de 5 s. Cada diário vira uma solicitação de reenvio; abra-a para ver a decisão por usuário." %}</p>
+        </form>
+        <table class="table">
+          <thead><tr><th>{% translate "Diário" %}</th><th>{% translate "Ambiente" %}</th><th>{% translate "Recebido em" %}</th><th>{% translate "Solicitação" %}</th></tr></thead>
+          <tbody>
+            {% for d in diarios %}
+              <tr>
+                <td>{{ d.diario_codigo|default:d.diario_id }}</td>
+                <td>{{ d.ambiente }}</td>
+                <td>{{ d.timestamp|date:"d/m/Y H:i" }}</td>
+                <td><a href="{% url 'admin:integrador_solicitacao_change' d.id %}">{{ d.id }}</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    {% endif %}
+  </div>
+{% endblock %}

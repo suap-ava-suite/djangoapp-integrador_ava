@@ -16,7 +16,6 @@ data:
   DJANGO_LOGOUT_REDIRECT_URL: "https://suap.ifrn.edu.br/accounts/logout/"
   DJANGO_LOGIN_URL: "https://integrador.ead.ifrn.edu.br/auth/suap/login/"
   DJANGO_LOGIN_REDIRECT_URL: "https://integrador.ead.ifrn.edu.br/"
-  DJANGO_STATIC_URL: https://suap-ava-suite.github.io/cdn-suap_ava_suite/integrador/
   OAUTH_REDIRECT_URI: "https://integrador.ead.ifrn.edu.br/auth/suap/callback/"
   OAUTH_BASE_URL: "https://suap.ifrn.edu.br"
   OAUTH_TOKEN_URL: "https://suap.ifrn.edu.br/o/token/"

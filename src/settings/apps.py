@@ -16,7 +16,6 @@ THIRD_APPS = env_as_list(
 DJANGO_APPS = [
     f"django.contrib.{x}"
     for x in [
-        "admin",
         "auth",
         "contenttypes",
         "sessions",
@@ -29,5 +28,7 @@ MY_APPS = [
     x for x in env_as_list("MY_APPS", ["cohort", "integrador", "dashboard", "base", "health"]) if x != "security"
 ]
 HACK_APPS = env_as_list("HACK_APPS", ["hacks"])
-# "dsgovbr" antes de django.contrib.admin: os templates do tema têm de vencer os do admin padrão.
-INSTALLED_APPS = [app for app in (MY_APPS + ["dsgovbr"] + THIRD_APPS + DJANGO_APPS + HACK_APPS) if app != "security"]
+# Tema dsgovbr (>= 8): DSGovBRConfig antes dos demais, para os templates do tema vencerem os do admin, e
+# DSGovBrAdminConfig no lugar de django.contrib.admin. "compressor" compila o SCSS do tema.
+DSGOVBR_APPS = ["dsgovbr.apps.DSGovBRConfig", "dsgovbr.apps.DSGovBrAdminConfig", "compressor"]
+INSTALLED_APPS = [app for app in (MY_APPS + DSGOVBR_APPS + THIRD_APPS + DJANGO_APPS + HACK_APPS) if app != "security"]

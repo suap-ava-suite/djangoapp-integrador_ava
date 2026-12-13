@@ -450,3 +450,21 @@ class EdgeCasesTestCase(TestCase):
 
         obj.active = None
         self.assertEqual(obj.active_icon, "⛔")
+
+
+class CompilaTemaTestCase(TestCase):
+    def test_gera_o_css_do_tema(self):
+        import tempfile
+        from io import StringIO
+        from pathlib import Path
+
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as pasta, override_settings(COMPRESS_ROOT=pasta, COMPRESS_URL="/static/"):
+            saida = StringIO()
+            call_command("compila_tema", stdout=saida)
+            gerados = list(Path(pasta, "CACHE", "css").glob("*.css"))
+            self.assertEqual(len(gerados), 1)
+            self.assertIn(gerados[0].name, saida.getvalue())
+            self.assertGreater(gerados[0].stat().st_size, 0)

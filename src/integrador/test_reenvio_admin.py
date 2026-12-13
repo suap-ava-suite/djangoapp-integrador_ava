@@ -36,17 +36,25 @@ class ReenvioAdminTestCase(TestCase):
 
     def solicitacao(self, recebido: dict, **kwargs) -> Solicitacao:
         return Solicitacao.objects.create(
-            ambiente=self.ambiente, recebido=recebido, status=Solicitacao.Status.SUCESSO, **kwargs
+            ambiente=self.ambiente,
+            recebido=recebido,
+            status=Solicitacao.Status.SUCESSO,
+            **kwargs,
         )
 
     def acao(self, nome: str, ids: list[int]):
         return self.client.post(
-            reverse(CHANGELIST), {"action": nome, "_selected_action": [str(i) for i in ids]}, follow=True
+            reverse(CHANGELIST),
+            {"action": nome, "_selected_action": [str(i) for i in ids]},
+            follow=True,
         )
 
     def test_simulacao_mostra_decisao_por_usuario(self):
         original = self.solicitacao(diario(10))
-        resposta_moodle = {"simulacao": True, "reenvio": {"aluno1": "nunca_logou", "aluno2": "login_mais_recente"}}
+        resposta_moodle = {
+            "simulacao": True,
+            "reenvio": {"aluno1": "nunca_logou", "aluno2": "login_mais_recente"},
+        }
         with patch(BROKER, return_value=resposta_moodle) as broker:
             resposta = self.acao("simular_reenvio", [original.id])
         broker.assert_called_once()
@@ -114,3 +122,107 @@ class ReenvioAdminTestCase(TestCase):
         self.assertEqual(resumo_reenvio(s)["usuarios"], [])
         s.respondido = "texto"
         self.assertTrue(resumo_reenvio(s)["moodle_ignorou"])
+
+
+PLANEJAR = "admin:integrador_solicitacao_planejar_reenvio"
+THREAD = "integrador.admin.reenvia_lote_em_segundo_plano"
+
+
+@override_settings(SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies")
+class PlanejarReenvioTestCase(ReenvioAdminTestCase):
+    """Tela "Reenvio por campus": dry-run e disparo em segundo plano."""
+
+    def test_sem_permissao_e_negado(self):
+        self.user.user_permissions.remove(Permission.objects.get(codename="pode_reenviar_diario"))
+        self.assertEqual(self.client.get(reverse(PLANEJAR)).status_code, 403)
+
+    def test_botao_na_lista(self):
+        self.assertContains(self.client.get(reverse(CHANGELIST)), reverse(PLANEJAR))
+
+    def test_sem_campus_so_mostra_o_formulario(self):
+        self.solicitacao(diario(20))
+        resposta = self.client.get(reverse(PLANEJAR))
+        self.assertContains(resposta, '<option value="ZL"')
+        self.assertNotContains(resposta, "seria")
+
+    def test_dry_run_lista_o_ultimo_de_cada_diario(self):
+        self.solicitacao(diario(21))
+        ultimo = self.solicitacao(diario(21, nome="Outro"))
+        self.solicitacao(diario(22, campus="CN"))
+        resposta = self.client.get(
+            reverse(PLANEJAR),
+            {"campus": "zl", "ambiente": self.ambiente.id, "desde": "2000-01-01"},
+        )
+        self.assertContains(resposta, "1 diário seria reenviado")
+        self.assertEqual([d.id for d in resposta.context["diarios"]], [ultimo.id])
+
+    def test_parametro_invalido(self):
+        resposta = self.client.get(reverse(PLANEJAR), {"campus": "ZL", "desde": "ontem"})
+        self.assertContains(resposta, "Ambiente ou data inválidos.")
+
+    def test_simular_dispara_em_segundo_plano(self):
+        original = self.solicitacao(diario(23))
+        with patch(THREAD) as thread:
+            resposta = self.client.post(reverse(PLANEJAR), {"campus": "ZL", "modo": "simular"}, follow=True)
+        ids, simulacao, _site = thread.call_args.args
+        self.assertEqual((ids, simulacao), ([original.id], True))
+        self.assertContains(resposta, "1 diário(s) do campus ZL em simulação")
+        self.assertEqual(resposta.request["QUERY_STRING"], "reenvio=simulacao")
+
+    def test_reenviar_dispara_reenvio_real(self):
+        self.solicitacao(diario(24))
+        with patch(THREAD) as thread:
+            resposta = self.client.post(reverse(PLANEJAR), {"campus": "ZL", "modo": "reenviar"}, follow=True)
+        self.assertFalse(thread.call_args.args[1])
+        self.assertEqual(resposta.request["QUERY_STRING"], "reenvio=real")
+
+    def test_post_sem_diarios_nao_dispara(self):
+        with patch(THREAD) as thread:
+            self.client.post(reverse(PLANEJAR), {"campus": "XX", "modo": "simular"})
+        thread.assert_not_called()
+
+
+@patch("integrador.reenvio.close_old_connections")
+class ReenviaLoteTestCase(TestCase):
+    def setUp(self):
+        self.ambiente = Ambiente.objects.create(
+            nome="AVA",
+            url="https://ava.example/",
+            ordem=1,
+            expressao_seletora="True",
+            local_suap_token="tok",  # noqa: S106
+            local_suap_active=True,
+            tool_sga_active=False,
+        )
+
+    def solicitacao(self, recebido: dict) -> Solicitacao:
+        return Solicitacao.objects.create(ambiente=self.ambiente, recebido=recebido, status=Solicitacao.Status.SUCESSO)
+
+    def test_reenvia_em_lotes_com_pausa(self, _fecha):
+        from integrador import reenvio
+
+        ids = [self.solicitacao(diario(30 + i)).id for i in range(reenvio.LOTE + 1)]
+        with patch(BROKER, return_value={}), patch("integrador.reenvio.time.sleep") as dorme:
+            reenvio.reenvia_lote(ids, True, "http://x/", pausa=7)
+        dorme.assert_called_once_with(7)
+        self.assertEqual(
+            Solicitacao.objects.filter(recebido__reenvio__simulacao=True).count(),
+            len(ids),
+        )
+
+    def test_erro_inesperado_e_registrado(self, _fecha):
+        from integrador import reenvio
+
+        with (
+            patch("integrador.reenvio.reenvia_diario", side_effect=RuntimeError("x")),
+            self.assertLogs("integrador.reenvio", "ERROR"),
+        ):
+            reenvio.reenvia_lote([self.solicitacao(diario(40)).id], True, "http://x/")
+
+    def test_segundo_plano_usa_thread(self, _fecha):
+        from integrador import reenvio
+
+        with patch("integrador.reenvio.threading.Thread") as thread:
+            reenvio.reenvia_lote_em_segundo_plano([1], True, "http://x/")
+        thread.return_value.start.assert_called_once()
+        self.assertEqual(thread.call_args.kwargs["args"], ([1], True, "http://x/"))

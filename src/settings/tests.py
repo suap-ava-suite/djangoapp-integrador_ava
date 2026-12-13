@@ -39,7 +39,6 @@ class SettingsAppsTestCase(TestCase):
     def test_installed_apps_contains_django_apps(self):
         """Checks whether INSTALLED_APPS contains Django apps."""
         django_required_apps = [
-            "django.contrib.admin",
             "django.contrib.auth",
             "django.contrib.contenttypes",
             "django.contrib.sessions",
@@ -55,10 +54,12 @@ class SettingsAppsTestCase(TestCase):
         for app in custom_apps:
             self.assertIn(app, settings.INSTALLED_APPS)
 
-    def test_dsgovbr_vem_antes_do_admin(self):
-        """O tema dsgovbr só vence os templates do admin padrão se vier antes de django.contrib.admin."""
+    def test_dsgovbr_substitui_o_admin(self):
+        """O admin vem do tema (DSGovBrAdminConfig), depois do DSGovBRConfig, e não do django.contrib.admin."""
         apps = settings.INSTALLED_APPS
-        self.assertLess(apps.index("dsgovbr"), apps.index("django.contrib.admin"))
+        self.assertNotIn("django.contrib.admin", apps)
+        self.assertLess(apps.index("dsgovbr.apps.DSGovBRConfig"), apps.index("dsgovbr.apps.DSGovBrAdminConfig"))
+        self.assertIn("compressor", apps)
 
     def test_installed_apps_contains_third_party_apps(self):
         """Checks whether INSTALLED_APPS contains third-party apps."""

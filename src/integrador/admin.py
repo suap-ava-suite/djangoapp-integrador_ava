@@ -1,26 +1,36 @@
 import logging
+from datetime import date
 from functools import update_wrapper
 
 import requests
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin import SimpleListFilter, action, display, register
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import JSONField
 from django.forms import ModelForm
 from django.http import HttpResponseRedirect
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.timezone import localtime
 from django.utils.translation import gettext_lazy as _
 from django_json_widget.widgets import JSONEditorWidget
+from dsgovbr.admin import ObjectToolSpec
 from import_export.resources import ModelResource
 
 from base.admin import BaseModelAdmin
 from integrador.brokers.suap2local_suap import Suap2LocalSuapBroker
 from integrador.models import Ambiente, Solicitacao
-from integrador.reenvio import LIMITE_ADMIN, original_de, reenvia_diario, sincronizado_em
+from integrador.reenvio import (
+    LIMITE_ADMIN,
+    original_de,
+    reenvia_diario,
+    reenvia_lote_em_segundo_plano,
+    sincronizado_em,
+    ultimos_diarios,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -192,7 +202,11 @@ class ReenvioFilter(SimpleListFilter):
     parameter_name = "reenvio"
 
     def lookups(self, request, model_admin):
-        return [("nao", _("Não é reenvio")), ("real", _("Reenvio")), ("simulacao", _("Simulação de reenvio"))]
+        return [
+            ("nao", _("Não é reenvio")),
+            ("real", _("Reenvio")),
+            ("simulacao", _("Simulação de reenvio")),
+        ]
 
     def queryset(self, request, queryset):
         if self.value() == "nao":
@@ -250,6 +264,77 @@ class SolicitacaoAdmin(BaseModelAdmin):
     def has_reenviar_permission(self, request):
         return request.user.has_perm("integrador.pode_reenviar_diario")
 
+    def get_object_tool_actions(self, request):
+        return super().get_object_tool_actions(request) + [
+            ObjectToolSpec(
+                label=_("Reenvio por campus"),
+                handler="planejar_reenvio",
+                permission="integrador.pode_reenviar_diario",
+                admin=self,
+            )
+        ]
+
+    def planejar_reenvio_customview(self, request):
+        """Equivale a ``reenvia_diarios --campus X --dry-run``; o POST simula ou reenvia tudo em segundo plano."""
+        if not self.has_reenviar_permission(request):
+            raise PermissionDenied
+        dados = request.POST if request.method == "POST" else request.GET
+        campus = (dados.get("campus") or "").strip().upper()
+        ambiente = dados.get("ambiente") or ""
+        desde = dados.get("desde") or ""
+        erro = ""
+        diarios = []
+        if campus:
+            try:
+                ambiente_id = int(ambiente) if ambiente else None
+                desde_data = date.fromisoformat(desde) if desde else None
+            except ValueError:
+                erro = _("Ambiente ou data inválidos.")
+            else:
+                diarios = [
+                    d for d in ultimos_diarios(campus, ambiente_id, desde_data) if d.ambiente.can_send_to_local_suap
+                ]
+        if request.method == "POST" and diarios and not erro:
+            simulacao = dados.get("modo") != "reenviar"
+            reenvia_lote_em_segundo_plano([d.id for d in diarios], simulacao, request.build_absolute_uri("/"))
+            self.message_user(
+                request,
+                _("%(total)d diário(s) do campus %(campus)s em %(modo)s, em segundo plano. Acompanhe por esta lista.")
+                % {
+                    "total": len(diarios),
+                    "campus": campus,
+                    "modo": _("simulação") if simulacao else _("reenvio"),
+                },
+                messages.SUCCESS,
+            )
+            filtro = "simulacao" if simulacao else "real"
+            return redirect(f"{reverse('admin:integrador_solicitacao_changelist')}?reenvio={filtro}")
+        campi = (
+            Solicitacao.objects.filter(operacao=Solicitacao.Operacao.SYNC_UP_DIARIO)
+            .exclude(campus_sigla__isnull=True)
+            .exclude(campus_sigla="")
+            .values_list("campus_sigla", flat=True)
+            .distinct()
+            .order_by("campus_sigla")
+        )
+        return render(
+            request,
+            "integrador/reenvio_planejar.html",
+            context={
+                **self.admin_site.each_context(request),
+                "title": _("Reenvio por campus"),
+                "opts": self.model._meta,
+                "campi": list(campi),
+                "ambientes": Ambiente.objects.order_by("nome"),
+                "campus": campus,
+                "ambiente": ambiente,
+                "desde": desde,
+                "erro": erro,
+                "diarios": diarios,
+                "pesquisou": bool(campus),
+            },
+        )
+
     @action(description=_("Simular reenvio (não grava no Moodle)"), permissions=["reenviar"])
     def simular_reenvio(self, request, queryset):
         return self._reenvia(request, queryset, simulacao=True)
@@ -268,7 +353,11 @@ class SolicitacaoAdmin(BaseModelAdmin):
             if original.ambiente and original.ambiente.can_send_to_local_suap:
                 originais[original.id] = original
         if not originais:
-            self.message_user(request, _("Nenhum diário marcado pode ser reenviado."), messages.WARNING)
+            self.message_user(
+                request,
+                _("Nenhum diário marcado pode ser reenviado."),
+                messages.WARNING,
+            )
             return None
         if len(originais) > LIMITE_ADMIN:
             self.message_user(
@@ -287,7 +376,7 @@ class SolicitacaoAdmin(BaseModelAdmin):
             "integrador/reenvio_resultado.html",
             context={
                 **self.admin_site.each_context(request),
-                "title": _("Simulação de reenvio") if simulacao else _("Reenvio de diários"),
+                "title": (_("Simulação de reenvio") if simulacao else _("Reenvio de diários")),
                 "simulacao": simulacao,
                 "resultados": resultados,
                 "opts": self.model._meta,
