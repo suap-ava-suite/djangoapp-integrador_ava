@@ -16,6 +16,10 @@ services:
 
   moodle:
     image: ctezlifrn/avamoodle:4.5.11.049
+    # O Apache roda como usuário comum e abre a porta 80. O Docker já libera portas < 1024 dentro do
+    # container; o podman sem root não, e o Moodle caía com "Permission denied ... :80".
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
     environment:
       CFG_DBTYPE: pgsql
       CFG_DBHOST: db-moodle
