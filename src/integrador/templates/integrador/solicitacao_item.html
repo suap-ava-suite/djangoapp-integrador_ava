@@ -1,0 +1,26 @@
+{% load i18n %}
+<div class="solicitacao d-flex gap-3{% if falha %} solicitacao-falha{% endif %}">
+    <div class="flex-grow-1" style="min-width: 0">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="badge {{ situacao_classe }}">{{ situacao }}{% if obj.status_code %} {{ obj.status_code }}{% endif %}</span>
+            <span class="badge text-bg-light border">{{ operacao }}</span>
+            <a href="{{ ver_url }}" class="titulo text-decoration-none">{{ titulo }}</a>
+        </div>
+        <div class="meta">{% for parte in meta %}<span>{{ parte }}</span>{% endfor %}</div>
+        {% if links %}
+            <div class="links d-flex flex-wrap gap-3 mt-1">
+                {% for link in links %}<a href="{{ link.url }}"{% if link.nova_aba %} target="_blank" rel="noopener"{% endif %}>{{ link.texto }}</a>{% endfor %}
+            </div>
+        {% endif %}
+        {% if falha %}
+            <div class="alert alert-danger small mt-2 mb-0" style="--bs-alert-padding-y: .375rem; --bs-alert-padding-x: .5rem">{{ erro|default:_("A solicitação falhou.") }} <a href="{{ ver_url }}">{% translate "Ver erro" %}</a></div>
+        {% endif %}
+    </div>
+    <div class="text-end d-flex flex-column align-items-end gap-2">
+        <span class="hora text-secondary">{{ hora|default:"-" }}</span>
+        <div class="btn-group btn-group-sm">
+            {% if sync_url %}<a class="btn {% if falha %}btn-outline-danger{% else %}btn-outline-primary{% endif %}" href="{{ sync_url }}">{% if falha %}{% translate "Tentar de novo" %}{% else %}{% translate "Sincronizar" %}{% endif %}</a>{% endif %}
+            <a class="btn btn-outline-secondary" href="{{ ver_url }}" title="{% translate 'Ver detalhes' %}">{% translate "Ver" %}</a>
+        </div>
+    </div>
+</div>

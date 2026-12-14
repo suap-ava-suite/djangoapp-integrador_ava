@@ -1,4 +1,4 @@
 django-compressor
 # Tema dsgovbr 8.x por cima do 5.2.4 do avaintegration-metapackage (issue #129). Usado pelo Dockerfile e pela CI.
-django-dsgovbr[import-export]==8.3.1
+django-dsgovbr[import-export]==8.4.0
 django-libsass
