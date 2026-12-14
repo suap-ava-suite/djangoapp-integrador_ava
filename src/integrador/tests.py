@@ -2071,6 +2071,7 @@ class SolicitacaoAdminTestCase(TestCase):
         self.assertIn(f">{self.solicitacao.pk}</a>", html)
         self.assertIn("text-bg-secondary", html)
 
+    @override_settings(SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies")
     def test_changelist_list_item_e_menu(self):
         """A lista renderiza os itens e o menu ⋮ com Reenvio por campus, Importar e Exportar."""
         from django.contrib.auth import get_user_model
