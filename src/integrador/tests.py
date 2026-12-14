@@ -2081,11 +2081,10 @@ class SolicitacaoAdminTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         self.assertIn('class="solicitacao d-flex', html)
-        self.assertIn("fa-ellipsis-v", html)
-        self.assertIn('class="dropdown-item', html)
+        self.assertIn("<dsgovbr-ferramentas>", html)
         self.assertIn("Reenvio por campus", html)
-        self.assertIn("import_link", html)
-        self.assertIn("export_link", html)
+        self.assertIn(reverse("admin:integrador_solicitacao_import"), html)
+        self.assertIn(reverse("admin:integrador_solicitacao_export"), html)
         self.assertIn("dsgovbr-lote-acao", html)
 
     def test_get_urls_wrap_executes_admin_view_wrapper(self):

@@ -284,6 +284,7 @@ class SolicitacaoAdmin(BaseModelAdmin):
             ObjectToolSpec(
                 label=_("Reenvio por campus"),
                 handler="planejar_reenvio",
+                icon="fas fa-redo",
                 permission="integrador.pode_reenviar_diario",
                 admin=self,
             )

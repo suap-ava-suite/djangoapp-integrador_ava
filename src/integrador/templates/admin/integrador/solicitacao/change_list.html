@@ -4,7 +4,7 @@
 {% comment %}
   Lista de Solicitações em list item (issue #134). O <dsgovbr-tabela> do tema continua
   cuidando da busca, dos filtros, da seleção, das ações em lote (POST com CSRF) e da
-  paginação; cada linha tem uma célula só, com o item montado em
+  paginação, e o ⋮ da tabela traz Reenvio por campus, Importar e Exportar; cada linha tem uma célula só, com o item montado em
   integrador/solicitacao_item.html (SolicitacaoAdmin.solicitacao).
 {% endcomment %}
 
@@ -12,8 +12,6 @@
     {{ block.super }}
     <style>
         .model-solicitacao #result_list thead { display: none; }
-        /* a densidade da tabela não se aplica ao list item: fica só o ⋮ da página */
-        .model-solicitacao dsgovbr-tabela .dropdown:has([aria-label="Ferramentas da tabela"]) { display: none; }
         .model-solicitacao #result_list td { padding-top: .75rem; padding-bottom: .75rem; }
         .model-solicitacao #result_list td[data-dsgovbr-selecao] { width: 1%; vertical-align: top; }
         .model-solicitacao #result_list tr:has(.solicitacao-falha) td:first-child { box-shadow: inset 4px 0 0 var(--bs-danger); }
@@ -24,35 +22,3 @@
         .solicitacao .hora { font-variant-numeric: tabular-nums; font-size: .85rem; white-space: nowrap; }
     </style>
 {% endblock extrastyle %}
-
-{# Topo: só "Adicionar"; Reenvio por campus, Exportar e Importar no menu ⋮ #}
-{% block title_actions %}
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        {% if has_add_permission %}
-            {% url cl.opts|admin_urlname:'add' as add_url %}
-            <a href="{% add_preserved_filters add_url is_popup to_field %}" class="addlink btn btn-primary">
-                {% blocktranslate with cl.opts.verbose_name as name %}Add {{ name }}{% endblocktranslate %}
-            </a>
-        {% endif %}
-        {% if object_tool_actions or has_import_permission or has_export_permission %}
-            <div class="dropdown">
-                <button type="button" class="btn btn-link rounded-circle" data-bs-toggle="dropdown" aria-expanded="false"
-                        aria-label="{% translate 'Mais opções' %}" title="{% translate 'Mais opções' %}">
-                    <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                    {% for action in object_tool_actions %}
-                        <li><a class="dropdown-item {{ action.css_class }}" href="{% url action.admin_url_name %}{% if action.handler == 'export' %}{{ cl.get_query_string }}{% endif %}">{{ action.label }}</a></li>
-                    {% endfor %}
-                    {# o BaseModelAdmin usa o ImportExportMixin puro: Importar e Exportar não vêm em object_tool_actions #}
-                    {% if has_import_permission %}
-                        <li><a class="dropdown-item import_link" href="{% url opts|admin_urlname:'import' %}">{% translate "Import" %}</a></li>
-                    {% endif %}
-                    {% if has_export_permission %}
-                        <li><a class="dropdown-item export_link" href="{% url opts|admin_urlname:'export' %}{{ cl.get_query_string }}">{% translate "Export" %}</a></li>
-                    {% endif %}
-                </ul>
-            </div>
-        {% endif %}
-    </div>
-{% endblock title_actions %}

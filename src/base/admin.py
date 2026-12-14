@@ -7,7 +7,7 @@ from django.shortcuts import redirect
 from django.urls import path, reverse
 from django.utils.text import capfirst
 from dsgovbr.admin import DSGovBrBaseModelAdmin, DSGovBrChangeList
-from import_export.admin import ExportActionMixin, ImportExportMixin
+from dsgovbr.admin.import_export import DSGovBrModelAdmin
 
 
 class BaseChangeList(DSGovBrChangeList):
@@ -117,5 +117,5 @@ class BasicModelAdmin(DSGovBrBaseModelAdmin):
         return parent_media
 
 
-class BaseModelAdmin(ImportExportMixin, ExportActionMixin, BasicModelAdmin):
-    pass
+class BaseModelAdmin(DSGovBrModelAdmin, BasicModelAdmin):
+    """Importar e Exportar como object tools (no ⋮ da tabela, dsgovbr 8.4)."""
