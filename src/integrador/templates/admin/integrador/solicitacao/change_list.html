@@ -12,6 +12,8 @@
     {{ block.super }}
     <style>
         .model-solicitacao #result_list thead { display: none; }
+        /* a densidade da tabela não se aplica ao list item: fica só o ⋮ da página */
+        .model-solicitacao .dropdown:has(> [aria-label="Ferramentas da tabela"]) { display: none; }
         .model-solicitacao #result_list td { padding-top: .75rem; padding-bottom: .75rem; }
         .model-solicitacao #result_list td[data-dsgovbr-selecao] { width: 1%; vertical-align: top; }
         .model-solicitacao #result_list tr:has(.solicitacao-falha) td:first-child { box-shadow: inset 4px 0 0 var(--bs-danger); }

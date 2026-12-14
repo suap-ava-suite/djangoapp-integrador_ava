@@ -13,7 +13,7 @@
             </div>
         {% endif %}
         {% if falha %}
-            <div class="alert alert-danger py-1 px-2 small mt-2 mb-0">{{ erro|default:_("A solicitação falhou.") }} <a href="{{ ver_url }}">{% translate "Ver erro" %}</a></div>
+            <div class="alert alert-danger small mt-2 mb-0" style="--bs-alert-padding-y: .375rem; --bs-alert-padding-x: .5rem">{{ erro|default:_("A solicitação falhou.") }} <a href="{{ ver_url }}">{% translate "Ver erro" %}</a></div>
         {% endif %}
     </div>
     <div class="text-end d-flex flex-column align-items-end gap-2">

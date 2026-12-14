@@ -2025,6 +2025,11 @@ class SolicitacaoAdminTestCase(TestCase):
         self.assertIn("Moodle indisponível", html)
         self.assertIn("Tentar de novo", html)
 
+        self.solicitacao.respondido = {"error": {"error": "x", "error_message": "list indices must be integers"}}
+        html = self.admin.solicitacao(self.solicitacao)
+        self.assertIn("list indices must be integers", html)
+        self.assertNotIn("error_message", html)
+
     def test_solicitacao_item_falha_sem_mensagem_e_sem_timestamp(self):
         """Falha sem erro no respondido (lista legada) e sem timestamp."""
         self.solicitacao.status = Solicitacao.Status.FALHA

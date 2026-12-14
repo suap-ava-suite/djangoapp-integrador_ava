@@ -494,7 +494,7 @@ class SolicitacaoAdmin(BaseModelAdmin):
             "meta": [parte for parte in meta if parte],
             "links": self._links(obj, respondido),
             "falha": falha,
-            "erro": respondido.get("error") or respondido.get("erro") if falha else "",
+            "erro": self._mensagem_erro(respondido) if falha else "",
             "hora": localtime(obj.timestamp).strftime("%d/%m/%Y %H:%M") if obj.timestamp else None,
             "ver_url": reverse("admin:integrador_solicitacao_change", args=[obj.pk]),
             "sync_url": (
@@ -503,6 +503,14 @@ class SolicitacaoAdmin(BaseModelAdmin):
                 else None
             ),
         }
+
+    @staticmethod
+    def _mensagem_erro(respondido: dict) -> str:
+        """Texto do erro; o Moodle às vezes devolve ``{"error": ..., "error_message": ...}`` dentro de ``error``."""
+        erro = respondido.get("error") or respondido.get("erro") or ""
+        if isinstance(erro, dict):
+            erro = erro.get("error_message") or erro.get("error") or ""
+        return str(erro)
 
     def _links(self, obj: Solicitacao, respondido: dict) -> list[dict]:
         """Mesmos links da antiga coluna "Links": sala no Moodle, coordenação, diário no SUAP e sincronização."""
