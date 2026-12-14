@@ -13,7 +13,7 @@
     <style>
         .model-solicitacao #result_list thead { display: none; }
         /* a densidade da tabela não se aplica ao list item: fica só o ⋮ da página */
-        .model-solicitacao .dropdown:has(> [aria-label="Ferramentas da tabela"]) { display: none; }
+        .model-solicitacao dsgovbr-tabela .dropdown:has([aria-label="Ferramentas da tabela"]) { display: none; }
         .model-solicitacao #result_list td { padding-top: .75rem; padding-bottom: .75rem; }
         .model-solicitacao #result_list td[data-dsgovbr-selecao] { width: 1%; vertical-align: top; }
         .model-solicitacao #result_list tr:has(.solicitacao-falha) td:first-child { box-shadow: inset 4px 0 0 var(--bs-danger); }
@@ -34,7 +34,7 @@
                 {% blocktranslate with cl.opts.verbose_name as name %}Add {{ name }}{% endblocktranslate %}
             </a>
         {% endif %}
-        {% if object_tool_actions %}
+        {% if object_tool_actions or has_import_permission or has_export_permission %}
             <div class="dropdown">
                 <button type="button" class="btn btn-link rounded-circle" data-bs-toggle="dropdown" aria-expanded="false"
                         aria-label="{% translate 'Mais opções' %}" title="{% translate 'Mais opções' %}">
@@ -44,6 +44,13 @@
                     {% for action in object_tool_actions %}
                         <li><a class="dropdown-item {{ action.css_class }}" href="{% url action.admin_url_name %}{% if action.handler == 'export' %}{{ cl.get_query_string }}{% endif %}">{{ action.label }}</a></li>
                     {% endfor %}
+                    {# o BaseModelAdmin usa o ImportExportMixin puro: Importar e Exportar não vêm em object_tool_actions #}
+                    {% if has_import_permission %}
+                        <li><a class="dropdown-item import_link" href="{% url opts|admin_urlname:'import' %}">{% translate "Import" %}</a></li>
+                    {% endif %}
+                    {% if has_export_permission %}
+                        <li><a class="dropdown-item export_link" href="{% url opts|admin_urlname:'export' %}{{ cl.get_query_string }}">{% translate "Export" %}</a></li>
+                    {% endif %}
                 </ul>
             </div>
         {% endif %}

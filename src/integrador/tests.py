@@ -2084,6 +2084,8 @@ class SolicitacaoAdminTestCase(TestCase):
         self.assertIn("fa-ellipsis-v", html)
         self.assertIn('class="dropdown-item', html)
         self.assertIn("Reenvio por campus", html)
+        self.assertIn("import_link", html)
+        self.assertIn("export_link", html)
         self.assertIn("dsgovbr-lote-acao", html)
 
     def test_get_urls_wrap_executes_admin_view_wrapper(self):
