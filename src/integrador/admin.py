@@ -31,6 +31,7 @@ from integrador.reenvio import (
     sincronizado_em,
     ultimos_diarios,
 )
+from integrador.sem_email import alunos_sem_email, ids_com_alunos_sem_email
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +219,21 @@ class ReenvioFilter(SimpleListFilter):
         return queryset
 
 
+class AlunosSemEmailFilter(SimpleListFilter):
+    """Diários recebidos com aluno sem nenhum e-mail (chamado SUAP 560946)."""
+
+    title = _("alunos sem e-mail")
+    parameter_name = "sem_email"
+
+    def lookups(self, request, model_admin):
+        return [("sim", _("Com aluno sem e-mail"))]
+
+    def queryset(self, request, queryset):
+        if self.value() == "sim":
+            return queryset.filter(id__in=ids_com_alunos_sem_email())
+        return queryset
+
+
 def resumo_reenvio(solicitacao: Solicitacao) -> dict:
     """Decisão do Moodle por usuário (``respondido.reenvio``), agrupada para a página de resultado."""
     respondido = solicitacao.respondido if isinstance(solicitacao.respondido, dict) else {}
@@ -246,9 +262,10 @@ class SolicitacaoAdmin(BaseModelAdmin):
         "professores",
         "acoes",
     )
-    actions = ["simular_reenvio", "reenviar_diario"]
+    actions = ["simular_reenvio", "reenviar_diario", "listar_alunos_sem_email"]
     list_filter = (
         ReenvioFilter,
+        AlunosSemEmailFilter,
         "operacao",
         "tipo",
         "ambiente",
@@ -342,6 +359,42 @@ class SolicitacaoAdmin(BaseModelAdmin):
     @action(description=_("Reenviar diário ao Moodle"), permissions=["reenviar"])
     def reenviar_diario(self, request, queryset):
         return self._reenvia(request, queryset, simulacao=False)
+
+    @action(description=_("Listar alunos sem e-mail"), permissions=["view"])
+    def listar_alunos_sem_email(self, request, queryset):
+        """Uma linha por aluno sem e-mail (matrícula), com o campus e os diários em que aparece."""
+        alunos: dict[str, dict] = {}
+        for solicitacao in queryset.filter(id__in=ids_com_alunos_sem_email()).order_by("id"):
+            for aluno in alunos_sem_email(solicitacao.recebido):
+                matricula = str(aluno.get("matricula") or "").strip() or "?"
+                linha = alunos.setdefault(
+                    matricula,
+                    {
+                        "matricula": matricula,
+                        "nome": aluno.get("nome") or "",
+                        "campus": set(),
+                        "diarios": {},
+                    },
+                )
+                linha["campus"].add(solicitacao.campus_sigla or "")
+                linha["diarios"][solicitacao.diario_codigo or str(solicitacao.diario_id or "")] = solicitacao.id
+        linhas = sorted(
+            alunos.values(),
+            key=lambda a: (sorted(a["campus"]), a["nome"], a["matricula"]),
+        )
+        for linha in linhas:
+            linha["campus"] = ", ".join(sorted(c for c in linha["campus"] if c))
+            linha["diarios"] = sorted(linha["diarios"].items())
+        return render(
+            request,
+            "integrador/alunos_sem_email.html",
+            context={
+                **self.admin_site.each_context(request),
+                "title": _("Alunos sem e-mail"),
+                "opts": self.model._meta,
+                "alunos": linhas,
+            },
+        )
 
     def _reenvia(self, request, queryset, simulacao: bool):
         """Reenvia os diários marcados e mostra a decisão do Moodle por usuário."""

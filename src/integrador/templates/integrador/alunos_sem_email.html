@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+  <div id="content-main">
+    <p>{% translate "Alunos que chegaram do SUAP sem nenhum e-mail nos diários marcados. No Moodle, quem for criado pela sincronização recebe o e-mail <matrícula>@sem-email.invalid; quem já existe mantém o e-mail que tinha." %}</p>
+    <h2>{% blocktranslate count total=alunos|length %}{{ total }} aluno{% plural %}{{ total }} alunos{% endblocktranslate %}</h2>
+    {% if alunos %}
+      <table class="table">
+        <thead><tr><th>{% translate "Matrícula" %}</th><th>{% translate "Nome" %}</th><th>{% translate "Campus" %}</th><th>{% translate "Diários" %}</th></tr></thead>
+        <tbody>
+          {% for a in alunos %}
+            <tr>
+              <td>{{ a.matricula }}</td>
+              <td>{{ a.nome }}</td>
+              <td>{{ a.campus }}</td>
+              <td>{% for codigo, id in a.diarios %}<a href="{% url 'admin:integrador_solicitacao_change' id %}">{{ codigo }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    <p><a href="{% url 'admin:integrador_solicitacao_changelist' %}?sem_email=sim">{% translate "Voltar às solicitações com aluno sem e-mail" %}</a></p>
+  </div>
+{% endblock %}
