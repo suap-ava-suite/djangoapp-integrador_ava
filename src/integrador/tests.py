@@ -27,6 +27,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.http import JsonResponse
 from django.test import RequestFactory, TestCase, override_settings
+from django.urls import reverse
 
 from cohort.models import Cohort, Enrolment, MoodleUser, Role
 from integrador.apps import IntegradorConfig
@@ -1974,104 +1975,111 @@ class SolicitacaoAdminTestCase(TestCase):
             recebido={"diario": {"id": 123, "codigo": "TEST123"}},
         )
 
-    def test_requisicao(self):
-        """Testa requisicao."""
-        result = self.admin.requisicao(self.solicitacao)
-        self.assertIsInstance(result, str)
-        self.assertIn("Processando", result)
-
-    def test_requisicao_without_timestamp_returns_dash(self):
-        """Testa requisicao sem timestamp."""
-        self.solicitacao.timestamp = None
-        result = self.admin.requisicao(self.solicitacao)
-        self.assertIn("-", result)
-        self.assertIn("Processando", result)
-
-    def test_acoes(self):
-        """Testa acoes."""
-        result = self.admin.acoes(self.solicitacao)
-        self.assertIn("Reenviar", result)
-
-    def test_acoes_returns_dash(self):
-        """Testa acoes quando operacao nao eh SYNC_UP_DIARIO."""
-        self.solicitacao.operacao = Solicitacao.Operacao.SYNC_DOWN_NOTAS
-        result = self.admin.acoes(self.solicitacao)
-        self.assertEqual(result, "-")
-
-    def test_origem(self):
-        """Testa origem."""
-        self.solicitacao.campus_sigla = "regular"
-        result = self.admin.origem(self.solicitacao)
-        self.assertIn(self.ambiente.nome, result)
-        self.assertIn("regular", result)
-
-    def test_professores(self):
-        """Testa professores."""
-        self.solicitacao.recebido = {"professores": [{"nome": "Prof Test", "login": "prof123", "tipo": "servidor"}]}
-        result = self.admin.professores(self.solicitacao)
-        self.assertIn("Prof Test", result)
-
-    def test_professores_returns_dash_when_empty(self):
-        """Testa professores sem entradas."""
-        self.solicitacao.recebido = {"professores": []}
-        result = self.admin.professores(self.solicitacao)
-        self.assertEqual(result, "-")
-
-    def test_professores_returns_dash_on_exception(self):
-        """Testa professores retornando '-' em erro inesperado."""
-        self.solicitacao.recebido = {"professores": [{"nome": "Prof Test", "login": object(), "tipo": "servidor"}]}
-        result = self.admin.professores(self.solicitacao)
-        self.assertEqual(result, "-")
-
-    def test_links(self):
-        """Testa links."""
-        self.solicitacao.respondido = {"url": "https://test.com/diario"}
-        result = self.admin.links(self.solicitacao)
-        self.assertIn("https://test.com/diario", result)
-
-    def test_links_returns_dash_on_exception(self):
-        """Testa links retornando '-' em erro inesperado."""
-        result = self.admin.links(None)
-        self.assertEqual(result, "-")
-
-    def test_links_with_sincronizacao_url(self):
-        """Testa links com sincronizacao_url no dicionario respondido."""
-        self.solicitacao.respondido = {"sincronizacao_url": "http://moodle/sync"}
-        result = self.admin.links(self.solicitacao)
-        self.assertIn("http://moodle/sync", result)
-        self.assertIn("Sincronização no Moodle", result)
-
-    def test_links_returns_dash_when_no_items(self):
-        """Testa links retornando '-' quando nao ha nenhum link gerado."""
-        self.solicitacao.respondido = {}
-        self.solicitacao.diario_codigo = None
-        self.solicitacao.diario_id = None
-        result = self.admin.links(self.solicitacao)
-        self.assertEqual(result, "-")
-
-    def test_links_with_list_respondido(self):
-        """Testa links quando respondido é uma lista (ex: legado sync_down_grades)."""
-        self.solicitacao.respondido = [{"matricula": "123", "nota": 10.0}]
+    def test_solicitacao_item_sucesso_completo(self):
+        """Item da lista com turma, componente, curso, alunos, professores e links."""
+        self.solicitacao.status = Solicitacao.Status.SUCESSO
+        self.solicitacao.status_code = "200"
+        self.solicitacao.campus_sigla = "ZL"
         self.solicitacao.diario_codigo = "T123"
         self.solicitacao.diario_id = "456"
-        result = self.admin.links(self.solicitacao)
-        self.assertNotIn("https://test.com/diario", result)
-        self.assertIn("Diário no SUAP", result)
-        self.assertIn("456", result)
-        self.assertIn("T123", result)
-
-    def test_links_with_dict_respondido(self):
-        """Testa links quando respondido é um dicionário (ex: novo padrão sync_down_grades)."""
+        self.solicitacao.recebido = {
+            "turma": {"codigo": "20261.6.15056.1E"},
+            "componente": {"sigla": "TEC.1023", "descricao_historico": "Bancos de Dados"},
+            "curso": {"nome": "Sistemas"},
+            "alunos": [{}, {}],
+            "professores": [{"nome": "Maria"}, {"nome": "João"}, {}],
+        }
         self.solicitacao.respondido = {
             "url": "http://moodle/course",
             "url_sala_coordenacao": "http://moodle/sala",
+            "sincronizacao_url": "http://moodle/sync",
         }
-        self.solicitacao.diario_codigo = "T123"
-        self.solicitacao.diario_id = "456"
-        result = self.admin.links(self.solicitacao)
-        self.assertIn("http://moodle/course", result)
-        self.assertIn("http://moodle/sala", result)
-        self.assertIn("T123", result)
+        html = self.admin.solicitacao(self.solicitacao)
+        for esperado in [
+            "text-bg-success",
+            "Sucesso 200",
+            "20261.6.15056.1E · TEC.1023 Bancos de Dados",
+            "<span>ZL</span>",
+            self.ambiente.nome,
+            "<span>Sistemas</span>",
+            "2 alunos",
+            "Prof. Maria, João",
+            "http://moodle/course",
+            "http://moodle/sala",
+            "/edu/meu_diario/456/1/",
+            'href="http://moodle/sync" target="_blank"',
+            "Sincronizar",
+            reverse("admin:integrador_solicitacao_change", args=[self.solicitacao.pk]),
+        ]:
+            self.assertIn(esperado, html)
+        self.assertNotIn("alert-danger", html)
+
+    def test_solicitacao_item_falha_com_mensagem(self):
+        """Falha: selo vermelho, destaque, mensagem de erro e "Tentar de novo"."""
+        self.solicitacao.status = Solicitacao.Status.FALHA
+        self.solicitacao.status_code = "503"
+        self.solicitacao.respondido = {"error": "Moodle indisponível"}
+        html = self.admin.solicitacao(self.solicitacao)
+        self.assertIn("text-bg-danger", html)
+        self.assertIn("solicitacao-falha", html)
+        self.assertIn("Moodle indisponível", html)
+        self.assertIn("Tentar de novo", html)
+
+    def test_solicitacao_item_falha_sem_mensagem_e_sem_timestamp(self):
+        """Falha sem erro no respondido (lista legada) e sem timestamp."""
+        self.solicitacao.status = Solicitacao.Status.FALHA
+        self.solicitacao.respondido = [{"matricula": "1"}]
+        self.solicitacao.timestamp = None
+        html = self.admin.solicitacao(self.solicitacao)
+        self.assertIn("A solicitação falhou.", html)
+        self.assertIn('<span class="hora text-secondary">-</span>', html)
+
+    def test_solicitacao_item_notas_sem_codigo(self):
+        """SDNotas sem turma nem código: título "Diário #id", sem "Sincronizar", links do Moodle ausentes."""
+        self.solicitacao.operacao = Solicitacao.Operacao.SYNC_DOWN_NOTAS
+        self.solicitacao.status = Solicitacao.Status.SUCESSO
+        self.solicitacao.recebido = None
+        self.solicitacao.respondido = None
+        self.solicitacao.diario_codigo = None
+        self.solicitacao.diario_id = "1737"
+        html = self.admin.solicitacao(self.solicitacao)
+        self.assertIn("Diário #1737", html)
+        self.assertNotIn("Sincronizar", html)
+        self.assertNotIn("Sala no Moodle", html)
+        self.assertIn("Diário no SUAP", html)
+
+    def test_solicitacao_item_sem_diario_usa_pk_e_busca_no_moodle(self):
+        """Sem diário: título é o id; com código sem url, links apontam para a busca no Moodle."""
+        self.solicitacao.recebido = {"diario": {"sigla": "MIC", "descricao": "Micro(60H)"}}
+        self.solicitacao.diario_codigo = "COD1"
+        self.solicitacao.respondido = {}
+        html = self.admin.solicitacao(self.solicitacao)
+        self.assertIn("COD1 · MIC Micro(60H)", html)
+        self.assertIn("/course/management.php?search=COD1", html)
+        self.assertIn("text-bg-info", html)
+
+        self.solicitacao.recebido = {}
+        self.solicitacao.diario_codigo = None
+        self.solicitacao.diario_id = None
+        self.solicitacao.status = None
+        html = self.admin.solicitacao(self.solicitacao)
+        self.assertIn(f">{self.solicitacao.pk}</a>", html)
+        self.assertIn("text-bg-secondary", html)
+
+    def test_changelist_list_item_e_menu(self):
+        """A lista renderiza os itens e o menu ⋮ com Reenvio por campus, Importar e Exportar."""
+        from django.contrib.auth import get_user_model
+
+        user = get_user_model().objects.create_superuser("admin_li", "a@a.com", "x")
+        self.client.force_login(user)
+        response = self.client.get(reverse("admin:integrador_solicitacao_changelist"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('class="solicitacao d-flex', html)
+        self.assertIn("fa-ellipsis-v", html)
+        self.assertIn('class="dropdown-item', html)
+        self.assertIn("Reenvio por campus", html)
+        self.assertIn("dsgovbr-lote-acao", html)
 
     def test_get_urls_wrap_executes_admin_view_wrapper(self):
         """Testa wrapper de get_urls delegando para admin_site.admin_view."""

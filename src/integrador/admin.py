@@ -12,10 +12,12 @@ from django.db.models import JSONField
 from django.forms import ModelForm
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import path, reverse
-from django.utils.html import format_html, format_html_join
+from django.utils.html import format_html
 from django.utils.timezone import localtime
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from django_json_widget.widgets import JSONEditorWidget
 from dsgovbr.admin import ObjectToolSpec
 from import_export.resources import ModelResource
@@ -255,13 +257,9 @@ def resumo_reenvio(solicitacao: Solicitacao) -> dict:
 
 @register(Solicitacao)
 class SolicitacaoAdmin(BaseModelAdmin):
-    list_display = (
-        "requisicao",
-        "origem",
-        "links",
-        "professores",
-        "acoes",
-    )
+    list_display = ("solicitacao",)
+    list_display_links = None
+    change_list_template = "admin/integrador/solicitacao/change_list.html"
     actions = ["simular_reenvio", "reenviar_diario", "listar_alunos_sem_email"]
     list_filter = (
         ReenvioFilter,
@@ -454,149 +452,75 @@ class SolicitacaoAdmin(BaseModelAdmin):
     formfield_overrides = {JSONField: {"widget": JSONEditorWidget}}
     form = SolicitacaoAdminForm
 
-    @display(description=_("Requisição"), ordering="timestamp")
-    def requisicao(self, obj):
-        if obj.timestamp:
-            nbspace = "\u00a0"
-            horalocal_dt = localtime(obj.timestamp)
-            horalocal = horalocal_dt.strftime("%d/%m/%Y" + nbspace + "%H:%M:%S")
-            clock_icons = [
-                "🕛",
-                "🕐",
-                "🕑",
-                "🕒",
-                "🕓",
-                "🕔",
-                "🕕",
-                "🕖",
-                "🕗",
-                "🕘",
-                "🕙",
-                "🕚",
-            ]
-            hora = clock_icons[horalocal_dt.hour % 12]
-        else:
-            horalocal = None
-            hora = "🕛"
-        return format_html(
-            "{}{}<br>{}{}<br>{}<br>📄{}",
-            hora,
-            horalocal or "-",
-            Solicitacao.Operacao(obj.operacao).icon,
-            obj.operacao,
-            obj.status_merged,
-            obj.tipo,
-        )
+    @display(description=_("Solicitação"), ordering="timestamp")
+    def solicitacao(self, obj: Solicitacao) -> str:
+        """Item da lista (list item do dsgovbr): selos, título, contexto, links, data e ações."""
+        return render_to_string("integrador/solicitacao_item.html", self._contexto_item(obj))
 
-    @display(description=_("Contexto"))
-    def origem(self, obj):
-        return format_html("{}<br>{}", obj.ambiente, obj.campus_sigla)
-
-    @display(description=_("Ações"))
-    def acoes(self, obj):
-        if obj.operacao == Solicitacao.Operacao.SYNC_UP_DIARIO:
-            return format_html(
-                '<a class="export_link" href="{}">{}</a>',
-                reverse("admin:integrador_solicitacao_sync", args=[obj.id]),
-                _("Reenviar"),
+    def _contexto_item(self, obj: Solicitacao) -> dict:
+        recebido = obj.recebido if isinstance(obj.recebido, dict) else {}
+        respondido = obj.respondido if isinstance(obj.respondido, dict) else {}
+        turma = (recebido.get("turma") or {}).get("codigo")
+        componente = recebido.get("componente") or recebido.get("diario") or {}
+        nome_componente = " ".join(
+            filter(
+                None, [componente.get("sigla"), componente.get("descricao_historico") or componente.get("descricao")]
             )
-        return "-"
+        )
+        titulo = " · ".join(filter(None, [turma or obj.diario_codigo, nome_componente]))
+        if not titulo:
+            titulo = _("Diário #%s") % obj.diario_id if obj.diario_id else str(obj.pk)
 
-    @display(description=_("Professores"))
-    def professores(self, obj):
-        try:
-            professores = []
-            for p in (obj.recebido or {}).get("professores", []):
-                username = p.get("login", None)
-                urlpath = (
-                    "/admin/comum/prestadorservico/?q="
-                    if username and len(username) > 10
-                    else "/admin/rh/servidor/?ativo__exact=1&q="
-                )
-                vinculo = _("externo") if username and len(username) > 10 else _("servidor")
-                professores.append(
-                    format_html(
-                        '<li><a href="{}{}{}">{} ({}:{})</a></li>',
-                        settings.SUAP_BASE_URL,
-                        urlpath,
-                        username or "",
-                        p.get("nome", "-"),
-                        p.get("tipo", "-"),
-                        vinculo,
-                    ),
-                )
+        alunos = recebido.get("alunos") or []
+        professores = [p.get("nome") for p in recebido.get("professores") or [] if p.get("nome")]
+        meta = [
+            obj.campus_sigla or (recebido.get("campus") or {}).get("sigla"),
+            str(obj.ambiente) if obj.ambiente_id else None,
+            (recebido.get("curso") or {}).get("nome"),
+            ngettext("%d aluno", "%d alunos", len(alunos)) % len(alunos) if alunos else None,
+            (_("Prof. %s") % ", ".join(professores)) if professores else None,
+        ]
+        falha = obj.status == Solicitacao.Status.FALHA
+        return {
+            "obj": obj,
+            "titulo": titulo,
+            "situacao": obj.get_status_display(),
+            "situacao_classe": {
+                Solicitacao.Status.SUCESSO: "text-bg-success",
+                Solicitacao.Status.FALHA: "text-bg-danger",
+                Solicitacao.Status.PROCESSANDO: "text-bg-info",
+            }.get(obj.status, "text-bg-secondary"),
+            "operacao": obj.get_operacao_display(),
+            "meta": [parte for parte in meta if parte],
+            "links": self._links(obj, respondido),
+            "falha": falha,
+            "erro": respondido.get("error") or respondido.get("erro") if falha else "",
+            "hora": localtime(obj.timestamp).strftime("%d/%m/%Y %H:%M") if obj.timestamp else None,
+            "ver_url": reverse("admin:integrador_solicitacao_change", args=[obj.pk]),
+            "sync_url": (
+                reverse("admin:integrador_solicitacao_sync", args=[obj.pk])
+                if obj.operacao == Solicitacao.Operacao.SYNC_UP_DIARIO
+                else None
+            ),
+        }
 
-            if not professores:
-                return "-"
-
-            return format_html("<ul>{}</ul>", format_html_join("", "{}", ((p,) for p in professores)))
-        except Exception:
-            return "-"
-
-    @display(description=_("Links"))
-    def links(self, obj):
-        try:
-            respondido = obj.respondido if obj and isinstance(obj.respondido, dict) else {}
-            items = []
-
-            url = respondido.get("url")
-            if url:
-                items.append(format_html('<li><a href="{}">{}</a></li>', url, obj.diario_codigo or "-"))
-            elif obj.diario_codigo:
-                items.append(
-                    format_html(
-                        '<li><a href="{}/course/management.php?search={}">{}</a></li>',
-                        obj.ambiente.base_url,
-                        obj.diario_codigo,
-                        obj.diario_codigo or "-",
-                    )
-                )
-
-            url_sala_coordenacao = respondido.get("url_sala_coordenacao")
-            if url_sala_coordenacao:
-                items.append(
-                    format_html(
-                        '<li><a href="{}">{}</a></li>',
-                        url_sala_coordenacao,
-                        _("Sala de coordenação"),
-                    )
-                )
-            elif obj.diario_codigo:
-                items.append(
-                    format_html(
-                        '<li><a href="{}/course/management.php?search={}">{}</a></li>',
-                        obj.ambiente.base_url,
-                        obj.diario_codigo,
-                        _("Sala de coordenação"),
-                    )
-                )
-
-            if obj.diario_id:
-                items.append(
-                    format_html(
-                        '<li><a href="{}/edu/meu_diario/{}/1/">{}</a></li>',
-                        settings.SUAP_BASE_URL,
-                        obj.diario_id,
-                        _("Diário no SUAP"),
-                    )
-                )
-
-            sincronizacao_url = respondido.get("sincronizacao_url")
-            if sincronizacao_url:
-                items.append(
-                    format_html(
-                        '<li><a href="{}" target="_blank">{}</a></li>',
-                        sincronizacao_url,
-                        _("Sincronização no Moodle"),
-                    )
-                )
-
-            if not items:
-                return "-"
-
-            return format_html("<ul>{}</ul>", format_html_join("", "{}", ((item,) for item in items)))
-        except Exception:
-            return "-"
+    def _links(self, obj: Solicitacao, respondido: dict) -> list[dict]:
+        """Mesmos links da antiga coluna "Links": sala no Moodle, coordenação, diário no SUAP e sincronização."""
+        busca = (
+            f"{obj.ambiente.base_url}/course/management.php?search={obj.diario_codigo}"
+            if obj.diario_codigo and obj.ambiente_id
+            else None
+        )
+        links = [
+            {"url": respondido.get("url") or busca, "texto": _("Sala no Moodle")},
+            {"url": respondido.get("url_sala_coordenacao") or busca, "texto": _("Sala de coordenação")},
+            {
+                "url": f"{settings.SUAP_BASE_URL}/edu/meu_diario/{obj.diario_id}/1/" if obj.diario_id else None,
+                "texto": _("Diário no SUAP"),
+            },
+            {"url": respondido.get("sincronizacao_url"), "texto": _("Sincronização no Moodle"), "nova_aba": True},
+        ]
+        return [link for link in links if link["url"]]
 
     def get_urls(self):
         def wrap(view):
